@@ -1,3 +1,3 @@
 """aws-handover: a read-only handover report for an inherited AWS account."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

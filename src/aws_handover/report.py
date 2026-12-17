@@ -121,6 +121,31 @@ def _risk_section(result: ScanResult) -> list[str]:
     return lines + [""]
 
 
+def _runbook_section(result: ScanResult) -> list[str]:
+    from . import runbook
+
+    return [
+        "## First-week runbook",
+        "",
+        "The order to take over safely, built from the findings above. `runbook.md` holds the "
+        "same checklist to copy into a ticket.",
+        "",
+    ] + runbook.to_markdown(runbook.build(result))
+
+
+def render_runbook(result: ScanResult) -> str:
+    from . import runbook
+
+    lines = [
+        f"# First-week runbook: AWS account {result.account}",
+        "",
+        f"From aws-handover {result.tool_version}, {result.generated_at}. Details for every "
+        "step are in `report.md`.",
+        "",
+    ] + runbook.to_markdown(runbook.build(result), heading="##")
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
 def _diagram_section(result: ScanResult) -> list[str]:
     from . import diagram  # imported here: diagram uses this module's region split
 
@@ -202,6 +227,7 @@ def render_markdown(result: ScanResult) -> str:
         "",
     ]
     lines += _risk_section(result)
+    lines += _runbook_section(result)
     lines += _diagram_section(result)
     lines += ["## At a glance", ""]
     if resources:
@@ -257,6 +283,7 @@ def write_outputs(result: ScanResult, out_dir: Path) -> tuple[Path, Path]:
     report = out_dir / "report.md"
     inventory = out_dir / "inventory.json"
     report.write_text(render_markdown(result), encoding="utf-8")
+    (out_dir / "runbook.md").write_text(render_runbook(result), encoding="utf-8")
     (out_dir / "diagram.drawio").write_text(
         diagram.to_drawio(diagram.build(result)), encoding="utf-8"
     )

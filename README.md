@@ -6,34 +6,36 @@ The team that built it has left. You have the logins and a few documents. aws-ha
 account and tells you what runs where, what it costs, what is risky right now, and what it looks
 like, so you can take over safely in your first week.
 
-**Status: work in progress.** `check` and `scan` work today: what runs where, what it costs, what
-is risky, and a diagram. The first-week runbook is being built.
+**Status: early.** All five parts of the report work. So far they are tested against simulated
+accounts only, not yet a real one.
 
 **See an example:** [a report from a simulated account](docs/example/report.md), with its
-[editable diagram](docs/example/diagram.drawio). The account was made up with
+[runbook](docs/example/runbook.md) and [editable diagram](docs/example/diagram.drawio). The account was made up with
 [moto](https://github.com/getmoto/moto), so every ID in it is fake.
 
 ## What it reports
 
-1. **What's running** (works today): every enabled region, and the resources in each. It covers
+1. **What's running**: every enabled region, and the resources in each. It covers
    EC2 instances, volumes and Elastic IPs; VPCs, subnets, security groups and NAT gateways; load
    balancers and Auto Scaling groups; Lambda, ECS and EKS; RDS, DynamoDB, ElastiCache and MSK;
    SQS, SNS, API Gateway and CloudFormation stacks; and S3, CloudFront and Route 53.
-2. **What it costs** (works today): the last three full months and this month so far, by service
+2. **What it costs**: the last three full months and this month so far, by service
    and by region, from Cost Explorer.
-3. **Takeover risks, worst first** (works today): root user without MFA or with access keys, users
+3. **Takeover risks, worst first**: root user without MFA or with access keys, users
    and keys idle for 90 days (people who left), console logins without MFA, no multi-region
    CloudTrail, certificates and domains about to expire, databases without backups, DynamoDB
    tables without point-in-time recovery, security groups open to the internet, public databases
    and public S3 buckets. A **To confirm** list shows who receives mail and alerts (alternate
    contacts, email and SMS alarm subscriptions, domain contacts) and who holds the root login, so
    nothing still goes to someone who left.
-4. **A diagram** (works today): regions and VPCs, with entry points, compute, data stores and
+4. **A diagram**: regions and VPCs, with entry points, compute, data stores and
    messaging inside them. Arrows follow what configuration shows: DNS records to CloudFront, load
    balancers and APIs; CloudFront to its origins; load balancers to the servers, containers and
    functions behind them. Anything with a takeover risk is outlined in red. It comes as Mermaid
    inside the report (GitHub draws it) and as `diagram.drawio` to open and rearrange in draw.io.
-5. (coming) **A first-week runbook:** what to secure, document and hand over, in order.
+5. **A first-week runbook:** a checklist in four stages (lock the doors on day 1; make sure
+   you will hear about problems; protect the data; write it down and hand over), built from
+   the findings, with the affected resources named in each step.
 
 ## Safety
 
@@ -63,9 +65,10 @@ things. aws-handover still only reads. If you want a login that cannot write at 
 optional role in [`iam/readonly-role.yaml`](iam/readonly-role.yaml) (AWS-managed SecurityAudit and
 ViewOnlyAccess policies only) and run under it.
 
-`scan` reads every enabled region and writes three files to `out/`: `report.md` (the handover
-report, diagram included), `diagram.drawio` (the diagram, editable) and `inventory.json`
-(everything it found, for your own tooling). Options:
+`scan` reads every enabled region and writes four files to `out/`: `report.md` (the handover
+report, runbook and diagram included), `runbook.md` (the checklist alone, to copy into a ticket),
+`diagram.drawio` (the diagram, editable) and `inventory.json` (everything it found, for your own
+tooling). Options:
 
 - `--regions us-east-1,eu-west-1` scans only those regions.
 - `--no-cost` skips Cost Explorer. AWS charges $0.01 per Cost Explorer request; a normal run makes

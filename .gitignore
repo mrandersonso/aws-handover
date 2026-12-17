@@ -1,0 +1,22 @@
+# Reports. They hold account IDs, emails and hostnames: they stay with the account owner.
+out/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Secrets and local config
+.env
+.env.*
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store

@@ -8,6 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .collectors import GLOBAL
+from .risks import SEVERITIES
 from .scan import ScanResult
 
 # Which details to show, in order, for each resource type. Others show all their details.
@@ -78,6 +79,44 @@ def _cost_section(result: ScanResult) -> list[str]:
     return lines
 
 
+def _risk_section(result: ScanResult) -> list[str]:
+    risks = [f for f in result.findings if f.severity != "review"]
+    reviews = [f for f in result.findings if f.severity == "review"]
+    lines = ["## Takeover risks", ""]
+    if risks:
+        lines += [
+            "Worst first. aws-handover changes nothing: each fix is for a person to decide and do.",
+            "",
+        ]
+        lines += _table(
+            ["Severity", "Risk", "Resource", "Region", "Detail", "What to do"],
+            [[f"**{f.severity}**", f.title, f.resource, f.region, f.detail, f.fix] for f in risks],
+        )
+    else:
+        lines += ["None found by the checks that ran."]
+    checks_with_gaps = sorted({g.type for g in result.gaps if g.service == "risk check"})
+    if checks_with_gaps:
+        lines += [
+            "",
+            f"Some checks could not run ({', '.join(checks_with_gaps)}), so risks there are "
+            "unknown, not absent. See Gaps.",
+        ]
+    lines += ["", "## To confirm", ""]
+    if reviews:
+        lines += [
+            "Not faults, but the new owner must confirm each: who receives mail and alerts, "
+            "and who holds what.",
+            "",
+        ]
+        lines += _table(
+            ["Item", "Where", "Region", "Detail", "What to do"],
+            [[f.title, f.resource, f.region, f.detail, f.fix] for f in reviews],
+        )
+    else:
+        lines += ["Nothing."]
+    return lines + [""]
+
+
 def _is_default_network(resource, default_vpcs: set[str]) -> bool:
     """The VPC, subnets and security group AWS creates in every region on its own."""
     key = (resource.service, resource.type)
@@ -112,6 +151,7 @@ def render_markdown(result: ScanResult) -> str:
     service_regions: dict[str, set] = defaultdict(set)
     for r in resources:
         service_regions[r.service].add(r.region)
+    risk_counts = Counter(f.severity for f in result.findings)
 
     lines = [
         "# AWS handover report",
@@ -124,15 +164,22 @@ def render_markdown(result: ScanResult) -> str:
         f"- **Regions with nothing deployed:** {len(idle)}"
         + (f" ({', '.join(idle)}; only the default network AWS creates)" if idle else ""),
         f"- **Resources found:** {len(resources)}",
-        f"- **Gaps:** {len(result.gaps)} collector run(s) could not complete (see the end)",
+        "- **Takeover risks:** "
+        + (
+            ", ".join(f"{risk_counts[s]} {s}" for s in SEVERITIES[:-1] if risk_counts[s])
+            or "none found"
+        )
+        + f"; {risk_counts['review']} item(s) to confirm",
+        f"- **Gaps:** {len(result.gaps)} collector or check run(s) could not complete "
+        "(see the end)",
         "",
         "> Read-only scan: nothing in the account was changed, and no stored data (objects, "
         "secrets, parameters, logs) was read. This report contains account details: keep it "
         "with the account owner.",
         "",
-        "## At a glance",
-        "",
     ]
+    lines += _risk_section(result)
+    lines += ["## At a glance", ""]
     if resources:
         rows = [
             [svc, count, ", ".join(sorted(service_regions[svc]))]
@@ -165,8 +212,8 @@ def render_markdown(result: ScanResult) -> str:
     lines += ["## Gaps", ""]
     if result.gaps:
         lines += [
-            "These collector runs failed, so the inventory above may be missing these resource "
-            "types in these regions. AccessDenied means the scanning login lacks that read "
+            "These runs failed, so the report may be missing these resource types or risk "
+            "checks in these regions. AccessDenied means the scanning login lacks that read "
             "permission.",
             "",
         ]
@@ -175,7 +222,7 @@ def render_markdown(result: ScanResult) -> str:
             [[g.region, g.service, g.type, g.error] for g in result.gaps],
         )
     else:
-        lines += ["None: every collector ran in every region."]
+        lines += ["None: every collector and check ran in every region."]
     return "\n".join(lines) + "\n"
 
 

@@ -6,8 +6,8 @@ The team that built it has left. You have the logins and a few documents. aws-ha
 account and tells you what runs where, what it costs, what is risky right now, and what it looks
 like, so you can take over safely in your first week.
 
-**Status: work in progress.** `check` and `scan` work today: what runs where, and what it costs.
-The risk checks, diagram and runbook are being built.
+**Status: work in progress.** `check` and `scan` work today: what runs where, what it costs, and
+what is risky. The diagram and runbook are being built.
 
 ## What it reports
 
@@ -17,9 +17,13 @@ The risk checks, diagram and runbook are being built.
    SQS, SNS, API Gateway and CloudFormation stacks; and S3, CloudFront and Route 53.
 2. **What it costs** (works today): the last three full months and this month so far, by service
    and by region, from Cost Explorer.
-3. (coming) **Takeover risks, worst first:** root user without MFA, access keys of people who left,
-   logging switched off, alerts going to old email addresses, certificates and domains about to
-   expire, missing backups, servers open to the internet.
+3. **Takeover risks, worst first** (works today): root user without MFA or with access keys, users
+   and keys idle for 90 days (people who left), console logins without MFA, no multi-region
+   CloudTrail, certificates and domains about to expire, databases without backups, DynamoDB
+   tables without point-in-time recovery, security groups open to the internet, public databases
+   and public S3 buckets. A **To confirm** list shows who receives mail and alerts (alternate
+   contacts, email and SMS alarm subscriptions, domain contacts) and who holds the root login, so
+   nothing still goes to someone who left.
 4. (coming) **A diagram:** networks, compute, data stores and entry points, as Mermaid (shows on GitHub)
    and draw.io (editable).
 5. (coming) **A first-week runbook:** what to secure, document and hand over, in order.

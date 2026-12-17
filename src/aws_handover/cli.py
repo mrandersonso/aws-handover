@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections import Counter
 from pathlib import Path
 
 from botocore.exceptions import BotoCoreError, ClientError
@@ -12,6 +13,7 @@ from . import __version__
 from .check import render, run_check
 from .readonly import ReadOnlyViolation, guarded_session
 from .report import write_outputs
+from .risks import SEVERITIES
 from .scan import scan
 
 
@@ -33,7 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _common(check)
 
-    scan_cmd = sub.add_parser("scan", help="list what runs in every region, with cost")
+    scan_cmd = sub.add_parser("scan", help="list what runs, what it costs and what is risky")
     _common(scan_cmd)
     scan_cmd.add_argument(
         "--regions",
@@ -57,6 +59,9 @@ def _scan(args) -> None:
     print(f"Account   {result.account}")
     print(f"Regions   {len(result.regions)}")
     print(f"Resources {len(result.resources)}")
+    counts = Counter(f.severity for f in result.findings)
+    risks = ", ".join(f"{counts[s]} {s}" for s in SEVERITIES[:-1] if counts[s]) or "none found"
+    print(f"Risks     {risks}; {counts['review']} to confirm")
     if result.gaps:
         print(f"Gaps      {len(result.gaps)} (listed at the end of the report)")
     if result.cost is not None:

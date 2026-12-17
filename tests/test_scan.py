@@ -110,6 +110,7 @@ def test_a_failing_collector_becomes_a_gap_and_the_scan_continues():
         include_cost=False,
         regional=[Collector("demo", "denied", denied), Collector("demo", "thing", works)],
         global_collectors=[],
+        risk_checks=[],
     )
     assert [r.id for r in result.resources] == ["t-eu-west-1", "t-us-east-1"]
     assert [(g.region, g.type) for g in result.gaps] == [
@@ -132,12 +133,13 @@ def test_a_collector_that_tries_to_write_stops_the_whole_scan():
             include_cost=False,
             regional=[Collector("demo", "bad", bad)],
             global_collectors=[],
+            risk_checks=[],
         )
 
 
 @mock_aws
 def test_regions_default_to_the_enabled_ones():
-    result = scan(factory, include_cost=False, regional=[], global_collectors=[])
+    result = scan(factory, include_cost=False, regional=[], global_collectors=[], risk_checks=[])
     assert "us-east-1" in result.regions
     assert result.regions == sorted(result.regions)
 
@@ -153,7 +155,7 @@ def test_report_and_inventory_are_written(tmp_path):
     assert "web-1" in text
     assert "### eu-west-1" in text
     assert "Cost was not collected" in text
-    assert "None: every collector ran in every region." in text
+    assert "None: every collector and check ran in every region." in text
     assert "not-a-real-password-1" not in text
 
     data = json.loads(inventory.read_text())

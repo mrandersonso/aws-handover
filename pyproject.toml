@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aws-handover"
-version = "0.1.0"
+version = "0.2.0"
 description = "Read-only handover report for an inherited AWS account: what runs, what it costs, what is risky, and a diagram."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -27,10 +27,6 @@ class CheckResult:
     note: str = ""
 
 
-def _partition(arn: str) -> str:
-    return arn.split(":")[1]
-
-
 def principal_arn(session: boto3.Session, caller_arn: str) -> str | None:
     """The IAM user or role behind the caller, in the form IAM's policy simulator accepts."""
     resource = caller_arn.split(":", 5)[5]

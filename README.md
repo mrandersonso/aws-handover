@@ -6,18 +6,23 @@ The team that built it has left. You have the logins and a few documents. aws-ha
 account and tells you what runs where, what it costs, what is risky right now, and what it looks
 like, so you can take over safely in your first week.
 
-**Status: work in progress.** Only `check` works today. The scan and report are being built.
+**Status: work in progress.** `check` and `scan` work today: what runs where, and what it costs.
+The risk checks, diagram and runbook are being built.
 
-## What it will report
+## What it reports
 
-1. **What's running:** every enabled region, and the resources in each.
-2. **What it costs:** the last three months by service, from Cost Explorer.
-3. **Takeover risks, worst first:** root user without MFA, access keys of people who left,
+1. **What's running** (works today): every enabled region, and the resources in each. It covers
+   EC2 instances, volumes and Elastic IPs; VPCs, subnets, security groups and NAT gateways; load
+   balancers and Auto Scaling groups; Lambda, ECS and EKS; RDS, DynamoDB, ElastiCache and MSK;
+   SQS, SNS, API Gateway and CloudFormation stacks; and S3, CloudFront and Route 53.
+2. **What it costs** (works today): the last three full months and this month so far, by service
+   and by region, from Cost Explorer.
+3. (coming) **Takeover risks, worst first:** root user without MFA, access keys of people who left,
    logging switched off, alerts going to old email addresses, certificates and domains about to
    expire, missing backups, servers open to the internet.
-4. **A diagram:** networks, compute, data stores and entry points, as Mermaid (shows on GitHub)
+4. (coming) **A diagram:** networks, compute, data stores and entry points, as Mermaid (shows on GitHub)
    and draw.io (editable).
-5. **A first-week runbook:** what to secure, document and hand over, in order.
+5. (coming) **A first-week runbook:** what to secure, document and hand over, in order.
 
 ## Safety
 
@@ -39,12 +44,25 @@ CloudShell has everything already, and no keys touch your laptop.
 ```bash
 pip install git+https://github.com/mrandersonso/aws-handover
 aws-handover check --profile my-inherited-account
+aws-handover scan --profile my-inherited-account
 ```
 
 `check` shows which account and identity you are using, and warns if that login could change
 things. aws-handover still only reads. If you want a login that cannot write at all, create the
 optional role in [`iam/readonly-role.yaml`](iam/readonly-role.yaml) (AWS-managed SecurityAudit and
 ViewOnlyAccess policies only) and run under it.
+
+`scan` reads every enabled region and writes two files to `out/`: `report.md` (the handover
+report) and `inventory.json` (everything it found, for your own tooling). Options:
+
+- `--regions us-east-1,eu-west-1` scans only those regions.
+- `--no-cost` skips Cost Explorer. AWS charges $0.01 per Cost Explorer request; a normal run makes
+  one or two, and the report says how many it made.
+- `--out folder` writes somewhere other than `out/`.
+
+If the login cannot read something, the scan carries on and the report lists what it could not
+see under **Gaps**, so a partial view is never mistaken for a full one. Cost needs
+`ce:GetCostAndUsage`, and Cost Explorer must have been opened once in the billing console.
 
 ## Development
 

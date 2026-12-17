@@ -260,6 +260,9 @@ class _Builder:
             for (s, d), labels in self.edges.items()
         ]
         kept = {n.id for g in top for n in _walk(g)}
+        linked = {n for pair in self.edges for n in pair}
+        for g in top:
+            _linked_first(g, linked)
         return Diagram(
             [g for g in top if not g.empty()],
             [e for e in edges if e[0] in kept and e[1] in kept],
@@ -291,6 +294,13 @@ class _Builder:
         group.nodes = kept
         for child in group.groups:
             self._cap(child)
+
+
+def _linked_first(group: Group, linked: set[str]) -> None:
+    """Put nodes with arrows first, so arrows stay short and cross fewer boxes."""
+    group.nodes.sort(key=lambda n: n.id not in linked)
+    for child in group.groups:
+        _linked_first(child, linked)
 
 
 def _walk(group: Group) -> list[Node]:
@@ -349,7 +359,12 @@ def to_mermaid(diagram: Diagram) -> str:
 
 # ---- draw.io ---------------------------------------------------------------------------------
 
-W, H, GAP, PAD, HEADER, COLS = 180, 60, 20, 20, 30, 4
+# Left to right, like the traffic: each group lays its contents out in columns by role.
+W, H = 180, 60
+GAP_X, GAP_Y = 70, 24  # wide gaps leave room for arrows and their labels
+PAD, HEADER = 24, 30
+MAX_COLUMN = 8  # nodes per column before a role wraps into another column
+ROLE_ORDER = ("entry", "groups", "compute", "data", "queue", "external")
 
 _NODE_STYLE = {
     "entry": "rounded=1;arcSize=40;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;",
@@ -373,16 +388,33 @@ _GROUP_STYLE = {
 _RISK = "strokeColor=#c62828;strokeWidth=3;"
 
 
+def _columns(group: Group) -> list[list]:
+    """The group's contents as columns: entry points, then networks, then compute, data..."""
+    columns: list[list] = []
+    for role in ROLE_ORDER:
+        if role == "groups":
+            items: list = [g for g in group.groups if not g.empty()]
+            if items:
+                columns.append(items)
+            continue
+        items = [n for n in group.nodes if n.shape == role]
+        for start in range(0, len(items), MAX_COLUMN):
+            columns.append(items[start : start + MAX_COLUMN])
+    return columns
+
+
+def _item_size(item) -> tuple[int, int]:
+    return _size(item) if isinstance(item, Group) else (W, H)
+
+
 def _size(group: Group) -> tuple[int, int]:
-    n = len(group.nodes)
-    rows = (n + COLS - 1) // COLS
-    grid_w = min(n, COLS) * (W + GAP) - GAP if n else 0
-    grid_h = rows * (H + GAP) - GAP if n else 0
-    kids = [_size(g) for g in group.groups if not g.empty()]
-    kids_w = sum(w for w, _ in kids) + GAP * (len(kids) - 1) if kids else 0
-    kids_h = max((h for _, h in kids), default=0)
-    inner_w = max(grid_w, kids_w, 160)
-    inner_h = grid_h + (GAP if n and kids else 0) + kids_h
+    widths, heights = [], []
+    for column in _columns(group):
+        sizes = [_item_size(i) for i in column]
+        widths.append(max(w for w, _ in sizes))
+        heights.append(sum(h for _, h in sizes) + GAP_Y * (len(sizes) - 1))
+    inner_w = max(sum(widths) + GAP_X * (len(widths) - 1), 160) if widths else 160
+    inner_h = max(heights, default=0)
     return inner_w + 2 * PAD, inner_h + HEADER + 2 * PAD
 
 
@@ -399,29 +431,54 @@ def to_drawio(diagram: Diagram) -> str:
     def place(group: Group, parent: str, x: int, y: int) -> None:
         w, h = _size(group)
         cell(group.id, group.label, _GROUP_STYLE[group.kind], parent, x, y, w, h)
-        for i, n in enumerate(group.nodes):
-            nx = PAD + (i % COLS) * (W + GAP)
-            ny = HEADER + PAD + (i // COLS) * (H + GAP)
-            style = _NODE_STYLE[n.shape] + (_RISK if n.risk else "")
-            cell(n.id, n.label, style, group.id, nx, ny, W, H)
-        rows = (len(group.nodes) + COLS - 1) // COLS
-        cy = HEADER + PAD + (rows * (H + GAP) if group.nodes else 0)
         cx = PAD
-        for child in group.groups:
-            if child.empty():
-                continue
-            place(child, group.id, cx, cy)
-            cx += _size(child)[0] + GAP
+        for column in _columns(group):
+            cy = HEADER + PAD
+            col_w = max(_item_size(i)[0] for i in column)
+            for item in column:
+                if isinstance(item, Group):
+                    place(item, group.id, cx, cy)
+                    cy += _size(item)[1] + GAP_Y
+                else:
+                    style = _NODE_STYLE[item.shape] + (_RISK if item.risk else "")
+                    cell(item.id, item.label, style, group.id, cx, cy, W, H)
+                    cy += H + GAP_Y
+            cx += col_w + GAP_X
 
-    y = 0
-    for g in diagram.groups:
+    # DNS and CDN, and anything outside the account, share the left column; regions follow.
+    left = [g for g in diagram.groups if g.kind in ("edge", "external")]
+    x, y = 0, 0
+    for g in left:
         place(g, "1", 0, y)
-        y += _size(g)[1] + 2 * GAP
+        y += _size(g)[1] + 2 * GAP_Y
+        x = max(x, _size(g)[0] + 2 * GAP_X)
+    for g in diagram.groups:
+        if g not in left:
+            place(g, "1", x, 0)
+            x += _size(g)[0] + 2 * GAP_X
+    below = {n.id for g in left if g.kind == "external" for n in _walk(g)}
+    home: dict[str, str] = {}
+
+    def index(group: Group) -> None:
+        for n in group.nodes:
+            home[n.id] = group.id
+        for child in group.groups:
+            index(child)
+
+    for g in diagram.groups:
+        index(g)
     for i, (src, dst, label) in enumerate(diagram.edges):
+        style = (
+            "edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;"
+            "labelBackgroundColor=#ffffff;fontSize=10;"
+        )
+        # Flow left to right: leave on the right, arrive on the left. Not for boxes stacked in
+        # one column (same group) or the outside group below, where that would loop.
+        if dst not in below and home.get(src) != home.get(dst):
+            style += "exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;"
         cells.append(
-            f'<mxCell id="e{i}" value={quoteattr(escape(label))} '
-            'style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;" edge="1" '
-            f'parent="1" source={quoteattr(src)} target={quoteattr(dst)}>'
+            f'<mxCell id="e{i}" value={quoteattr(escape(label))} style={quoteattr(style)} '
+            f'edge="1" parent="1" source={quoteattr(src)} target={quoteattr(dst)}>'
             '<mxGeometry relative="1" as="geometry"/></mxCell>'
         )
     body = "".join(cells)

@@ -68,6 +68,7 @@ def _scan(args) -> None:
         note = result.cost.error or f"{result.cost.requests} Cost Explorer request(s)"
         print(f"Cost      {note}")
     print(f"Report    {report}")
+    print(f"Diagram   {inventory.parent / 'diagram.drawio'} (and in the report)")
     print(f"Raw data  {inventory}")
     print("These files contain account details. Keep them with the account owner.")
 

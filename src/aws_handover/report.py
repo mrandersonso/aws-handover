@@ -18,6 +18,10 @@ COLUMNS = {
     ("vpc", "subnet"): ["vpc", "cidr", "az", "public_ip_on_launch"],
     ("vpc", "security-group"): ["vpc", "inbound_rules"],
     ("rds", "db-instance"): ["engine", "class", "multi_az", "storage_gb", "public", "encrypted"],
+    ("elb", "target-group"): ["target_type", "port"],
+    ("elb", "classic-load-balancer"): ["scheme", "dns", "vpc", "instances"],
+    ("ecs", "service"): ["cluster", "launch_type", "desired", "running"],
+    ("route53", "hosted-zone"): ["private", "records"],
 }
 
 TOP_SERVICES = 15
@@ -117,6 +121,25 @@ def _risk_section(result: ScanResult) -> list[str]:
     return lines + [""]
 
 
+def _diagram_section(result: ScanResult) -> list[str]:
+    from . import diagram  # imported here: diagram uses this module's region split
+
+    built = diagram.build(result)
+    lines = ["## Diagram", ""]
+    if not built.groups:
+        return lines + ["Nothing to draw.", ""]
+    return lines + [
+        diagram.LEGEND,
+        "",
+        "An editable copy is in `diagram.drawio` (open it at app.diagrams.net or in draw.io).",
+        "",
+        "```mermaid",
+        diagram.to_mermaid(built).rstrip("\n"),
+        "```",
+        "",
+    ]
+
+
 def _is_default_network(resource, default_vpcs: set[str]) -> bool:
     """The VPC, subnets and security group AWS creates in every region on its own."""
     key = (resource.service, resource.type)
@@ -179,6 +202,7 @@ def render_markdown(result: ScanResult) -> str:
         "",
     ]
     lines += _risk_section(result)
+    lines += _diagram_section(result)
     lines += ["## At a glance", ""]
     if resources:
         rows = [
@@ -203,7 +227,7 @@ def render_markdown(result: ScanResult) -> str:
             by_type[(r.service, r.type)].append(r)
         for (service, rtype), items in sorted(by_type.items()):
             columns = COLUMNS.get((service, rtype)) or sorted(
-                {k for item in items for k in item.details}
+                {k for item in items for k, v in item.details.items() if not isinstance(v, list)}
             )
             lines += [f"#### {service} {rtype} ({len(items)})", ""]
             rows = [[r.name, r.id] + [r.details.get(c) for c in columns] for r in items]
@@ -227,9 +251,14 @@ def render_markdown(result: ScanResult) -> str:
 
 
 def write_outputs(result: ScanResult, out_dir: Path) -> tuple[Path, Path]:
+    from . import diagram
+
     out_dir.mkdir(parents=True, exist_ok=True)
     report = out_dir / "report.md"
     inventory = out_dir / "inventory.json"
     report.write_text(render_markdown(result), encoding="utf-8")
+    (out_dir / "diagram.drawio").write_text(
+        diagram.to_drawio(diagram.build(result)), encoding="utf-8"
+    )
     inventory.write_text(json.dumps(asdict(result), indent=2, default=str), encoding="utf-8")
     return report, inventory

@@ -6,8 +6,12 @@ The team that built it has left. You have the logins and a few documents. aws-ha
 account and tells you what runs where, what it costs, what is risky right now, and what it looks
 like, so you can take over safely in your first week.
 
-**Status: work in progress.** `check` and `scan` work today: what runs where, what it costs, and
-what is risky. The diagram and runbook are being built.
+**Status: work in progress.** `check` and `scan` work today: what runs where, what it costs, what
+is risky, and a diagram. The first-week runbook is being built.
+
+**See an example:** [a report from a simulated account](docs/example/report.md), with its
+[editable diagram](docs/example/diagram.drawio). The account was made up with
+[moto](https://github.com/getmoto/moto), so every ID in it is fake.
 
 ## What it reports
 
@@ -24,8 +28,11 @@ what is risky. The diagram and runbook are being built.
    and public S3 buckets. A **To confirm** list shows who receives mail and alerts (alternate
    contacts, email and SMS alarm subscriptions, domain contacts) and who holds the root login, so
    nothing still goes to someone who left.
-4. (coming) **A diagram:** networks, compute, data stores and entry points, as Mermaid (shows on GitHub)
-   and draw.io (editable).
+4. **A diagram** (works today): regions and VPCs, with entry points, compute, data stores and
+   messaging inside them. Arrows follow what configuration shows: DNS records to CloudFront, load
+   balancers and APIs; CloudFront to its origins; load balancers to the servers, containers and
+   functions behind them. Anything with a takeover risk is outlined in red. It comes as Mermaid
+   inside the report (GitHub draws it) and as `diagram.drawio` to open and rearrange in draw.io.
 5. (coming) **A first-week runbook:** what to secure, document and hand over, in order.
 
 ## Safety
@@ -56,8 +63,9 @@ things. aws-handover still only reads. If you want a login that cannot write at 
 optional role in [`iam/readonly-role.yaml`](iam/readonly-role.yaml) (AWS-managed SecurityAudit and
 ViewOnlyAccess policies only) and run under it.
 
-`scan` reads every enabled region and writes two files to `out/`: `report.md` (the handover
-report) and `inventory.json` (everything it found, for your own tooling). Options:
+`scan` reads every enabled region and writes three files to `out/`: `report.md` (the handover
+report, diagram included), `diagram.drawio` (the diagram, editable) and `inventory.json`
+(everything it found, for your own tooling). Options:
 
 - `--regions us-east-1,eu-west-1` scans only those regions.
 - `--no-cost` skips Cost Explorer. AWS charges $0.01 per Cost Explorer request; a normal run makes

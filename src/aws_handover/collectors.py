@@ -76,6 +76,8 @@ def ec2_instances(session, region):
                         "private_ip": i.get("PrivateIpAddress"),
                         "public_ip": i.get("PublicIpAddress"),
                         "launched": str(i.get("LaunchTime", "")),
+                        "security_groups": [g["GroupId"] for g in i.get("SecurityGroups", [])],
+                        "asg": _tag(i.get("Tags"), "aws:autoscaling:groupName"),
                     },
                 )
             )
@@ -210,6 +212,31 @@ def load_balancers(session, region):
     ]
 
 
+def target_groups(session, region):
+    elbv2 = session.client("elbv2", region_name=region)
+    found = []
+    for tg in _items(elbv2, "describe_target_groups", "TargetGroups"):
+        health = elbv2.describe_target_health(TargetGroupArn=tg["TargetGroupArn"])
+        found.append(
+            Resource(
+                "elb",
+                "target-group",
+                tg["TargetGroupArn"],
+                region,
+                tg.get("TargetGroupName", ""),
+                {
+                    "target_type": tg.get("TargetType"),
+                    "port": tg.get("Port"),
+                    "load_balancers": tg.get("LoadBalancerArns", []),
+                    "targets": [
+                        t["Target"]["Id"] for t in health.get("TargetHealthDescriptions", [])
+                    ],
+                },
+            )
+        )
+    return found
+
+
 def classic_load_balancers(session, region):
     elb = session.client("elb", region_name=region)
     return [
@@ -224,6 +251,7 @@ def classic_load_balancers(session, region):
                 "dns": lb.get("DNSName"),
                 "vpc": lb.get("VPCId"),
                 "instances": len(lb.get("Instances", [])),
+                "targets": [i["InstanceId"] for i in lb.get("Instances", [])],
             },
         )
         for lb in _items(elb, "describe_load_balancers", "LoadBalancerDescriptions")
@@ -266,6 +294,7 @@ def lambda_functions(session, region):
                 "runtime": f.get("Runtime") or f.get("PackageType"),
                 "memory_mb": f.get("MemorySize"),
                 "last_modified": f.get("LastModified"),
+                "vpc": (f.get("VpcConfig") or {}).get("VpcId") or None,
             },
         )
         for f in _items(lam, "list_functions", "Functions")
@@ -308,6 +337,14 @@ def ecs_clusters_and_services(session, region):
                             "launch_type": s.get("launchType"),
                             "desired": s.get("desiredCount"),
                             "running": s.get("runningCount"),
+                            "subnets": (s.get("networkConfiguration") or {})
+                            .get("awsvpcConfiguration", {})
+                            .get("subnets", []),
+                            "target_groups": [
+                                lb["targetGroupArn"]
+                                for lb in s.get("loadBalancers", [])
+                                if lb.get("targetGroupArn")
+                            ],
                         },
                     )
                 )
@@ -355,6 +392,7 @@ def rds_instances(session, region):
                 "storage_gb": d.get("AllocatedStorage"),
                 "public": d.get("PubliclyAccessible"),
                 "encrypted": d.get("StorageEncrypted"),
+                "vpc": (d.get("DBSubnetGroup") or {}).get("VpcId"),
             },
         )
         for d in _items(rds, "describe_db_instances", "DBInstances")
@@ -464,7 +502,10 @@ def rest_apis(session, region):
             a["id"],
             region,
             a.get("name", ""),
-            {"endpoint": ",".join(a.get("endpointConfiguration", {}).get("types", []))},
+            {
+                "endpoint": ",".join(a.get("endpointConfiguration", {}).get("types", [])),
+                "dns": f"{a['id']}.execute-api.{region}.amazonaws.com",
+            },
         )
         for a in _items(apigw, "get_rest_apis", "items")
     ]
@@ -549,22 +590,46 @@ def cloudfront_distributions(session, _region):
     return found
 
 
+MAX_POINTERS_PER_ZONE = 500
+
+
+def _pointers(r53, zone_id: str) -> list[list[str]]:
+    """[record name, target DNS name] for alias and CNAME records (no other record values)."""
+    pointers = []
+    for record in _items(
+        r53, "list_resource_record_sets", "ResourceRecordSets", HostedZoneId=zone_id
+    ):
+        name = record.get("Name", "").rstrip(".")
+        alias = (record.get("AliasTarget") or {}).get("DNSName")
+        if alias:
+            pointers.append([name, alias])
+        elif record.get("Type") == "CNAME":
+            pointers += [[name, r["Value"]] for r in record.get("ResourceRecords", [])]
+        if len(pointers) >= MAX_POINTERS_PER_ZONE:
+            break
+    return pointers
+
+
 def route53_zones(session, _region):
     r53 = session.client("route53", region_name="us-east-1")
-    return [
-        Resource(
-            "route53",
-            "hosted-zone",
-            z["Id"].rsplit("/", 1)[-1],
-            GLOBAL,
-            z.get("Name", ""),
-            {
-                "private": z.get("Config", {}).get("PrivateZone", False),
-                "records": z.get("ResourceRecordSetCount"),
-            },
+    found = []
+    for z in _items(r53, "list_hosted_zones", "HostedZones"):
+        zone_id = z["Id"].rsplit("/", 1)[-1]
+        found.append(
+            Resource(
+                "route53",
+                "hosted-zone",
+                zone_id,
+                GLOBAL,
+                z.get("Name", "").rstrip("."),
+                {
+                    "private": z.get("Config", {}).get("PrivateZone", False),
+                    "records": z.get("ResourceRecordSetCount"),
+                    "pointers": _pointers(r53, zone_id),
+                },
+            )
         )
-        for z in _items(r53, "list_hosted_zones", "HostedZones")
-    ]
+    return found
 
 
 REGIONAL = [
@@ -576,6 +641,7 @@ REGIONAL = [
     Collector("vpc", "security-group", security_groups),
     Collector("vpc", "nat-gateway", nat_gateways),
     Collector("elb", "load-balancer", load_balancers),
+    Collector("elb", "target-group", target_groups),
     Collector("elb", "classic-load-balancer", classic_load_balancers),
     Collector("autoscaling", "group", autoscaling_groups),
     Collector("lambda", "function", lambda_functions),

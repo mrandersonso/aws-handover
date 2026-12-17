@@ -77,6 +77,8 @@ class Finding:
     region: str
     detail: str = ""
     fix: str = ""
+    # The inventory item this is about, as "service:name", so the diagram can mark it.
+    ref: str = ""
 
 
 @dataclass
@@ -464,6 +466,7 @@ def domains(session, _region, now) -> list[Finding]:
                     GLOBAL,
                     f"Expires {expiry.date().isoformat() if expiry else 'unknown'}.",
                     "Turn on auto-renew and check the account's payment method.",
+                    ref=f"route53:{name}",
                 )
             )
         detail = r53d.get_domain_detail(DomainName=name)
@@ -509,6 +512,7 @@ def rds_instances(session, region, _now) -> list[Finding]:
                     f"{(d.get('Endpoint') or {}).get('Address', '?')}.",
                     "Turn off public access unless something outside AWS really needs it; then "
                     "limit its security group to known addresses.",
+                    ref=f"rds:{name}",
                 )
             )
         if not d.get("DBClusterIdentifier") and d.get("BackupRetentionPeriod", 1) == 0:
@@ -521,6 +525,7 @@ def rds_instances(session, region, _now) -> list[Finding]:
                     region,
                     "Backup retention is 0 days, so there is no point-in-time restore.",
                     "Set a backup retention period (7 days or more).",
+                    ref=f"rds:{name}",
                 )
             )
     return found
@@ -542,6 +547,7 @@ def dynamodb_pitr(session, region, _now) -> list[Finding]:
                     region,
                     "A bad write or delete cannot be rolled back unless AWS Backup covers it.",
                     "Turn on point-in-time recovery, or confirm an AWS Backup plan covers it.",
+                    ref=f"dynamodb:{name}",
                 )
             )
     return found
@@ -613,6 +619,7 @@ def security_groups(session, region, _now) -> list[Finding]:
                 else "Not attached to anything right now.",
                 "Limit these rules to known addresses, or reach the servers through SSM Session "
                 "Manager or a VPN instead.",
+                ref=f"sg:{group['GroupId']}",
             )
         )
     return found
@@ -677,6 +684,7 @@ def s3_public(session, _region, _now) -> list[Finding]:
                     f"Made public by {' and '.join(how)}.",
                     "Confirm it is meant to be public (a website, downloads). If not, turn on "
                     "Block Public Access for it.",
+                    ref=f"s3:{name}",
                 )
             )
     return found

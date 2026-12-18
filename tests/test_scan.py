@@ -247,3 +247,45 @@ def test_zero_spend_has_no_empty_region_table():
     text = render_markdown(result)
     assert "No spend was recorded in any region over the whole period." in text
     assert "| Region | Cost |" not in text
+
+
+def test_service_managed_addresses_are_labelled():
+    # Seen on the first real demo: AWS returns a load balancer's and a database's public
+    # addresses from DescribeAddresses alongside real Elastic IPs.
+    from aws_handover.collectors import ec2_addresses
+
+    addresses = [
+        {"AllocationId": "eipalloc-1", "PublicIp": "203.0.113.1", "InstanceId": "i-1"},
+        {
+            "AllocationId": "eipalloc-2",
+            "PublicIp": "203.0.113.2",
+            "NetworkInterfaceId": "eni-2",
+            "ServiceManaged": "alb",
+        },
+    ]
+
+    class Client:
+        def describe_addresses(self):
+            return {"Addresses": addresses}
+
+    class Session:
+        def client(self, *args, **kwargs):
+            return Client()
+
+    found = {r.id: r.details["managed_by"] for r in ec2_addresses(Session(), "us-east-1")}
+    assert found == {"eipalloc-1": "this account", "eipalloc-2": "AWS (alb)"}
+
+
+@mock_aws
+def test_terminated_instances_are_left_out():
+    # Seen after destroying the real demo: terminated instances stayed visible for about an
+    # hour, so the scan listed them and called the region "in use".
+    ec2 = boto3.client("ec2", region_name="us-east-1")
+    image = ec2.describe_images(Owners=["amazon"])["Images"][0]["ImageId"]
+    ids = [
+        i["InstanceId"]
+        for i in ec2.run_instances(ImageId=image, MinCount=2, MaxCount=2)["Instances"]
+    ]
+    ec2.terminate_instances(InstanceIds=[ids[0]])
+    result = scan(factory, regions=["us-east-1"], include_cost=False, risk_checks=[])
+    assert [r.id for r in found(result, "ec2", "instance")] == [ids[1]]

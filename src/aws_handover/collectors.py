@@ -57,10 +57,14 @@ def _chunks(items: list, size: int) -> Iterator[list]:
 
 
 def ec2_instances(session, region):
+    """Instances, leaving out terminated ones: AWS keeps those visible for about an hour after
+    deletion, but they no longer exist and cost nothing."""
     ec2 = session.client("ec2", region_name=region)
     found = []
     for reservation in _items(ec2, "describe_instances", "Reservations"):
         for i in reservation.get("Instances", []):
+            if i.get("State", {}).get("Name") == "terminated":
+                continue
             found.append(
                 Resource(
                     "ec2",
@@ -106,6 +110,9 @@ def ec2_volumes(session, region):
 
 
 def ec2_addresses(session, region):
+    """Elastic IPs. AWS also returns here the public addresses it manages for load balancers
+    and databases (ServiceManaged); those are labelled, so nobody mistakes them for forgotten
+    Elastic IPs: they go away with their load balancer or database."""
     ec2 = session.client("ec2", region_name=region)
     return [
         Resource(
@@ -117,6 +124,9 @@ def ec2_addresses(session, region):
             {
                 "public_ip": a.get("PublicIp"),
                 "attached_to": a.get("InstanceId") or a.get("NetworkInterfaceId") or "",
+                "managed_by": f"AWS ({a['ServiceManaged']})"
+                if a.get("ServiceManaged")
+                else "this account",
             },
         )
         for a in ec2.describe_addresses().get("Addresses", [])

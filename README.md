@@ -6,12 +6,14 @@ The team that built it has left. You have the logins and a few documents. aws-ha
 account and tells you what runs where, what it costs, what is risky right now, and what it looks
 like, so you can take over safely in your first week.
 
-**Status: early.** All five parts of the report work. So far they are tested against simulated
-accounts only, not yet a real one.
+**Status: early.** All five parts of the report work. They are tested against simulated
+accounts and have been run against real ones.
 
-**See an example:** [a report from a simulated account](docs/example/report.md), with its
-[runbook](docs/example/runbook.md) and [editable diagram](docs/example/diagram.drawio). The account was made up with
-[moto](https://github.com/getmoto/moto), so every ID in it is fake.
+**See an example:** [a report from a real demo account](docs/example/report.md), with its
+[runbook](docs/example/runbook.md) and [editable diagram](docs/example/diagram.drawio). The demo
+is a small web shop with four risks planted on purpose, built with the Terraform in
+[demo/](demo/) and destroyed the same day. The account number and public addresses are
+replaced, and account-wide findings are left out (the note at the top says exactly what changed).
 
 ## What it reports
 

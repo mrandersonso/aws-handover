@@ -6,6 +6,16 @@ The team that built it has left. You have the logins and a few documents. aws-ha
 account and tells you what runs where, what it costs, what is risky right now, and what it looks
 like, so you can take over safely in your first week.
 
+![Diagram from the example report: DNS to load balancer to two web servers, with risky items outlined red](docs/img/example-diagram.png)
+
+From the same scan, the first lines of its first-week runbook:
+
+```markdown
+## Day 1: lock the doors
+- [ ] Turn off public access to databases: RDS shop-db in us-east-1.
+- [ ] Close internet access to sensitive ports: security group sg-03c092ad25f4c10f5 (shop-web) in us-east-1.
+```
+
 **Status: early.** All five parts of the report work. They are tested against simulated
 accounts and have been run against real ones.
 

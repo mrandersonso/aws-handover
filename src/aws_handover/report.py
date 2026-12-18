@@ -78,6 +78,8 @@ def _cost_section(result: ScanResult) -> list[str]:
     lines += _table(["Service"] + labels, rows) + [""]
 
     regions = sorted(cost.by_region().items(), key=lambda kv: -kv[1])
+    if not regions:
+        return lines + ["No spend was recorded in any region over the whole period.", ""]
     lines += ["Spend by region over the whole period:", ""]
     lines += _table(["Region", "Cost"], [[r, _money(a)] for r, a in regions]) + [""]
     return lines
@@ -192,8 +194,21 @@ def split_idle_regions(result: ScanResult) -> tuple[list, list[str]]:
     return kept, idle
 
 
+DEFAULT_NETWORK = (
+    "the default VPCs, subnets and security groups AWS creates in every region; they are "
+    "kept in `inventory.json`, not listed here"
+)
+
+
+def _nothing_found(hidden: int) -> list[str]:
+    if hidden:
+        return [f"Nothing beyond {hidden} default network item(s): {DEFAULT_NETWORK}.", ""]
+    return ["No resources were found.", ""]
+
+
 def render_markdown(result: ScanResult) -> str:
     resources, idle = split_idle_regions(result)
+    hidden = len(result.resources) - len(resources)
     used_regions = sorted({r.region for r in resources} - {GLOBAL})
     by_service = Counter(r.service for r in resources)
     service_regions: dict[str, set] = defaultdict(set)
@@ -211,7 +226,8 @@ def render_markdown(result: ScanResult) -> str:
         f"- **Regions in use:** {len(used_regions)} ({', '.join(used_regions) or 'none'})",
         f"- **Regions with nothing deployed:** {len(idle)}"
         + (f" ({', '.join(idle)}; only the default network AWS creates)" if idle else ""),
-        f"- **Resources found:** {len(resources)}",
+        f"- **Resources found:** {len(resources)}"
+        + (f", plus {hidden} default network item(s): {DEFAULT_NETWORK}" if hidden else ""),
         "- **Takeover risks:** "
         + (
             ", ".join(f"{risk_counts[s]} {s}" for s in SEVERITIES[:-1] if risk_counts[s])
@@ -237,7 +253,7 @@ def render_markdown(result: ScanResult) -> str:
         ]
         lines += _table(["Service", "Resources", "Where"], rows) + [""]
     else:
-        lines += ["No resources were found.", ""]
+        lines += _nothing_found(hidden)
 
     lines += _cost_section(result)
 
@@ -246,6 +262,8 @@ def render_markdown(result: ScanResult) -> str:
     for r in resources:
         by_region[r.region].append(r)
     region_order = sorted(by_region, key=lambda reg: (reg != GLOBAL, reg))
+    if not region_order:
+        lines += _nothing_found(hidden)
     for region in region_order:
         lines += [f"### {region}", ""]
         by_type: dict[tuple, list] = defaultdict(list)

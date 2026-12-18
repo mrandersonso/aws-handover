@@ -12,7 +12,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from . import __version__
 from .check import render, run_check
 from .readonly import ReadOnlyViolation, guarded_session
-from .report import write_outputs
+from .report import split_idle_regions, write_outputs
 from .risks import SEVERITIES
 from .scan import scan
 
@@ -58,7 +58,10 @@ def _scan(args) -> None:
     report, inventory = write_outputs(result, Path(args.out))
     print(f"Account   {result.account}")
     print(f"Regions   {len(result.regions)}")
-    print(f"Resources {len(result.resources)}")
+    listed, _ = split_idle_regions(result)
+    hidden = len(result.resources) - len(listed)
+    extra = f" (plus {hidden} default network item(s), not listed)" if hidden else ""
+    print(f"Resources {len(listed)}{extra}")
     counts = Counter(f.severity for f in result.findings)
     risks = ", ".join(f"{counts[s]} {s}" for s in SEVERITIES[:-1] if counts[s]) or "none found"
     print(f"Risks     {risks}; {counts['review']} to confirm")

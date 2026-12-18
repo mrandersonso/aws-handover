@@ -1,13 +1,13 @@
 # First-week runbook: AWS account 123456789012
 
-From aws-handover 0.4.0, 2026-12-17 12:08 UTC. Details for every step are in `report.md`.
+From aws-handover 0.4.1, 2026-12-18 00:04 UTC. Details for every step are in `report.md`.
 
 ## Day 1: lock the doors
 
 _Someone who left could still get in, or the public already can._
 
 - [ ] Turn off public access to databases: RDS app-db in us-east-1.
-- [ ] Close internet access to sensitive ports: security group sg-2ca7a5820c61e8088 (web) in us-east-1.
+- [ ] Close internet access to sensitive ports: security group sg-91f0f8808a068b709 (web) in us-east-1.
 
 ## Days 2 and 3: make sure you will hear about problems
 

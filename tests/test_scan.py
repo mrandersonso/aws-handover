@@ -213,3 +213,37 @@ def test_a_region_with_gaps_is_never_called_idle():
     result.gaps.append(Gap("ec2", "instance", "eu-west-1", "AccessDenied: no"))
     _, idle = split_idle_regions(result)
     assert idle == ["us-east-1"]
+
+
+@mock_aws
+def test_an_account_with_only_default_networks_says_so_everywhere(tmp_path, capsys):
+    # The first real-account run (an empty old account) printed "Resources 90" while the
+    # report said 0, and left the Inventory heading empty.
+    result = scan(factory, regions=["ap-southeast-1"], include_cost=False, risk_checks=[])
+    hidden = len(result.resources)
+    assert hidden > 0  # the default VPC, its subnets and its security group
+    text = render_markdown(result)
+    assert f"- **Resources found:** 0, plus {hidden} default network item(s): the default" in text
+    glance = text.split("## At a glance")[1].split("## Cost")[0]
+    inventory = text.split("## Inventory")[1].split("## Gaps")[0]
+    for section in (glance, inventory):
+        assert f"Nothing beyond {hidden} default network item(s)" in section
+
+    code = cli.main(
+        ["scan", "--regions", "ap-southeast-1", "--no-cost", "--out", str(tmp_path / "o")]
+    )
+    assert code == 0
+    assert f"Resources 0 (plus {hidden} default network item(s), not listed)" in (
+        capsys.readouterr().out
+    )
+
+
+def test_zero_spend_has_no_empty_region_table():
+    from aws_handover.cost import CostSummary
+    from aws_handover.scan import ScanResult
+
+    result = ScanResult("1", "arn", "now", "0", ["us-east-1"])
+    result.cost = CostSummary("2026-09-01", "2026-12-17", months=["2026-11", "2026-12"])
+    text = render_markdown(result)
+    assert "No spend was recorded in any region over the whole period." in text
+    assert "| Region | Cost |" not in text
